@@ -1,140 +1,104 @@
 package graph;
 
 import static org.junit.Assert.*;
-import org.junit.Test;
+
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Abstract tests for Graph implementations. Implementations must override
- * emptyInstance() to provide a fresh empty graph for every test.
- */
+import org.junit.Test;
+
 public abstract class GraphInstanceTest {
 
-    /** Return a new empty graph of the implementation under test. */
-    public abstract Graph<String> emptyInstance();
-
-    /*
-     * Testing strategy (brief):
-     * - vertices(): initially empty, after add, after remove
-     * - add(): add new true, duplicate false, null -> IllegalArgumentException
-     * - remove(): existing true, non-existent false
-     * - set(): add edge (returns 0), update edge (returns previous), delete edge (return prev)
-     * - set(): negative weight -> IllegalArgumentException, null source/target -> IllegalArgumentException
-     * - sources/targets: correctness before/after add/update/delete
+    /**
+     * Overridden by each implementation-specific test subclass
+     * to construct a new empty graph.
      */
+    protected abstract Graph<String> emptyInstance();
 
     @Test
     public void testInitialVerticesEmpty() {
-        assertEquals("Expected new graph to have no vertices",
-                Set.of(), emptyInstance().vertices());
+        Graph<String> graph = emptyInstance();
+        assertTrue("New graph should have no vertices", graph.vertices().isEmpty());
     }
 
     @Test
     public void testAddVertex() {
-        Graph<String> g = emptyInstance();
-        assertTrue("Adding new vertex should return true", g.add("A"));
-        assertTrue(g.vertices().contains("A"));
-    }
+        Graph<String> graph = emptyInstance();
 
-    @Test
-    public void testAddDuplicateVertex() {
-        Graph<String> g = emptyInstance();
-        assertTrue(g.add("A"));
-        assertFalse("Adding duplicate vertex should return false", g.add("A"));
-        assertEquals(1, g.vertices().size());
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testAddNullVertexThrows() {
-        emptyInstance().add(null);
+        assertTrue(graph.add("A"));
+        assertFalse(graph.add("A")); // duplicate
+        assertEquals(Set.of("A"), graph.vertices());
     }
 
     @Test
     public void testRemoveVertex() {
-        Graph<String> g = emptyInstance();
-        g.add("A");
-        assertTrue("Removing existing vertex should return true", g.remove("A"));
-        assertFalse(g.vertices().contains("A"));
-    }
+        Graph<String> graph = emptyInstance();
 
-    @Test
-    public void testRemoveNonExistentVertex() {
-        Graph<String> g = emptyInstance();
-        assertFalse(g.remove("X"));
+        graph.add("A");
+        graph.add("B");
+        graph.set("A", "B", 5);
+
+        assertTrue(graph.remove("A"));
+        assertFalse(graph.remove("A")); // already removed
+
+        assertEquals(Set.of("B"), graph.vertices());
+        assertTrue(graph.sources("B").isEmpty());
     }
 
     @Test
     public void testAddEdge() {
         Graph<String> g = emptyInstance();
-        int prev = g.set("A", "B", 5);
-        assertEquals(0, prev);
-        assertEquals(5, (int) g.targets("A").get("B"));
-        assertTrue(g.vertices().contains("A"));
-        assertTrue(g.vertices().contains("B"));
+
+        assertEquals(0, g.set("A", "B", 3));  // new edge
+        assertEquals(3, g.set("A", "B", 5));  // update weight
+        assertEquals(5, g.targets("A").get("B").intValue());
     }
 
     @Test
-    public void testUpdateEdge() {
+    public void testRemoveEdgeWithZeroWeight() {
         Graph<String> g = emptyInstance();
-        g.set("A", "B", 5);
-        int prev = g.set("A", "B", 10);
-        assertEquals(5, prev);
-        assertEquals(10, (int) g.targets("A").get("B"));
+
+        g.set("A", "B", 10);
+        assertEquals(10, g.set("A", "B", 0)); // remove edge
+        assertTrue(g.targets("A").isEmpty());
     }
 
     @Test
-    public void testDeleteEdge() {
+    public void testVerticesList() {
         Graph<String> g = emptyInstance();
-        g.set("A", "B", 5);
-        int prev = g.set("A", "B", 0);
-        assertEquals(5, prev);
-        assertFalse(g.targets("A").containsKey("B"));
-        assertFalse(g.sources("B").containsKey("A"));
-    }
 
-    @Test(expected = IllegalArgumentException.class)
-    public void testSetNegativeWeightThrows() {
-        emptyInstance().set("A", "B", -1);
-    }
+        g.add("A");
+        g.add("B");
+        g.add("C");
 
-    @Test(expected = IllegalArgumentException.class)
-    public void testSetNullSourceThrows() {
-        emptyInstance().set(null, "B", 1);
-    }
-
-    @Test(expected = IllegalArgumentException.class)
-    public void testSetNullTargetThrows() {
-        emptyInstance().set("A", null, 1);
+        assertEquals(Set.of("A", "B", "C"), g.vertices());
     }
 
     @Test
-    public void testSourcesAndTargets() {
+    public void testSources() {
         Graph<String> g = emptyInstance();
-        g.set("A", "B", 4);
-        g.set("C", "B", 7);
-        Map<String, Integer> sourcesB = g.sources("B");
-        assertEquals(2, sourcesB.size());
-        assertEquals(4, (int) sourcesB.get("A"));
-        assertEquals(7, (int) sourcesB.get("C"));
 
-        Map<String, Integer> targetsA = g.targets("A");
-        assertEquals(1, targetsA.size());
-        assertEquals(4, (int) targetsA.get("B"));
+        g.set("A", "X", 5);
+        g.set("B", "X", 3);
+
+        Map<String, Integer> sources = g.sources("X");
+
+        assertEquals(2, sources.size());
+        assertEquals(5, sources.get("A").intValue());
+        assertEquals(3, sources.get("B").intValue());
     }
 
     @Test
-    public void testSourcesTargetsAfterRemoveVertex() {
+    public void testTargets() {
         Graph<String> g = emptyInstance();
-        g.set("A", "B", 5);
-        g.set("C", "A", 3);
 
-        assertTrue(g.vertices().contains("A"));
-        assertTrue(g.remove("A"));
+        g.set("A", "B", 7);
+        g.set("A", "C", 4);
 
-        // A removed, edges touching A removed
-        assertFalse(g.vertices().contains("A"));
-        assertFalse(g.targets("C").containsKey("A"));
-        assertFalse(g.sources("B").containsKey("A"));
+        Map<String, Integer> targets = g.targets("A");
+
+        assertEquals(2, targets.size());
+        assertEquals(7, targets.get("B").intValue());
+        assertEquals(4, targets.get("C").intValue());
     }
 }

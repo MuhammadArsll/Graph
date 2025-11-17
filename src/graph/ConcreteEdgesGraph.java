@@ -3,37 +3,50 @@ package graph;
 import java.util.*;
 
 /**
- * Graph implementation using Set<L> vertices and List<Edge<L>> edges.
+ * Weighted directed graph represented using:
+ *  - Set<L> vertices
+ *  - List<Edge<L>> edges
  *
- * Representation:
- * - vertices: set of labels
- * - edges: list of Edge objects, each with positive weight
+ * Abstraction Function:
+ *   AF(vertices, edges) = a directed weighted graph where:
+ *     - vertices contains all vertex labels in the graph
+ *     - edges stores every directed edge with weight > 0
+ *
+ * Representation Invariant:
+ *   1. vertices != null
+ *   2. edges != null
+ *   3. Every edge's source and target exist inside vertices
+ *   4. All edges have positive weight
+ *   5. No duplicate edges (unique source-target pairs)
+ *
+ * Safety From Rep Exposure:
+ *   - vertices() returns unmodifiable defensive copy
+ *   - sources() and targets() return new maps
+ *   - Edges inside list are immutable
  */
 public class ConcreteEdgesGraph<L> implements Graph<L> {
 
     private final Set<L> vertices = new HashSet<>();
     private final List<Edge<L>> edges = new ArrayList<>();
 
-    // Rep invariant: each edge's source/target are in vertices and weight > 0
-    private void checkRep() {
-        for (Edge<L> e : edges) {
-            assert e != null;
-            assert e.getWeight() > 0;
-            assert vertices.contains(e.getSource());
-            assert vertices.contains(e.getTarget());
-        }
+    public ConcreteEdgesGraph() {
+        checkRep();
     }
 
-    public ConcreteEdgesGraph() {
-        // empty
-        checkRep();
+    private void checkRep() {
+        assert vertices != null;
+        assert edges != null;
+
+        for (Edge<L> e : edges) {
+            assert vertices.contains(e.getSource());
+            assert vertices.contains(e.getTarget());
+            assert e.getWeight() > 0;
+        }
     }
 
     @Override
     public boolean add(L vertex) {
-        if (vertex == null) {
-            throw new IllegalArgumentException("vertex cannot be null");
-        }
+        Objects.requireNonNull(vertex, "Vertex cannot be null");
         boolean added = vertices.add(vertex);
         checkRep();
         return added;
@@ -41,57 +54,51 @@ public class ConcreteEdgesGraph<L> implements Graph<L> {
 
     @Override
     public int set(L source, L target, int weight) {
-        if (source == null || target == null) {
-            throw new IllegalArgumentException("source/target cannot be null");
-        }
-        if (weight < 0) {
-            throw new IllegalArgumentException("weight cannot be negative");
-        }
+        Objects.requireNonNull(source);
+        Objects.requireNonNull(target);
 
-        // Ensure vertices exist for add/update cases
-        if (weight > 0) {
-            vertices.add(source);
-            vertices.add(target);
-        }
+        // ensure vertices exist
+        vertices.add(source);
+        vertices.add(target);
 
-        // Look for existing edge
-        Iterator<Edge<L>> it = edges.iterator();
-        while (it.hasNext()) {
-            Edge<L> e = it.next();
+        // find existing edge
+        Edge<L> existing = null;
+        for (Edge<L> e : edges) {
             if (e.getSource().equals(source) && e.getTarget().equals(target)) {
-                int prev = e.getWeight();
-                if (weight == 0) {
-                    // remove edge
-                    it.remove();
-                } else {
-                    // update weight
-                    e.setWeight(weight);
-                }
-                checkRep();
-                return prev;
+                existing = e;
+                break;
             }
         }
 
-        // No existing edge
-        if (weight > 0) {
-            edges.add(new Edge<>(source, target, weight));
+        int oldWeight = (existing == null ? 0 : existing.getWeight());
+
+        // remove if weight=0
+        if (weight == 0) {
+            edges.remove(existing);
+            checkRep();
+            return oldWeight;
         }
 
+        // update existing
+        if (existing != null) {
+            edges.remove(existing);
+        }
+
+        edges.add(new Edge<>(source, target, weight));
         checkRep();
-        return 0;
+        return oldWeight;
     }
 
     @Override
     public boolean remove(L vertex) {
-        if (vertex == null) {
-            throw new IllegalArgumentException("vertex cannot be null");
-        }
-        if (!vertices.contains(vertex)) return false;
+        boolean existed = vertices.remove(vertex);
 
-        // remove vertex
-        vertices.remove(vertex);
-        // remove incident edges
-        edges.removeIf(e -> e.getSource().equals(vertex) || e.getTarget().equals(vertex));
+        if (!existed) return false;
+
+        // remove related edges
+        edges.removeIf(e ->
+                e.getSource().equals(vertex) ||
+                e.getTarget().equals(vertex));
 
         checkRep();
         return true;
@@ -99,94 +106,33 @@ public class ConcreteEdgesGraph<L> implements Graph<L> {
 
     @Override
     public Set<L> vertices() {
-        // defensive copy
-        return new HashSet<>(vertices);
+        return Collections.unmodifiableSet(new HashSet<>(vertices));
     }
 
     @Override
     public Map<L, Integer> sources(L target) {
-        if (target == null) {
-            throw new IllegalArgumentException("target cannot be null");
-        }
-        Map<L, Integer> result = new HashMap<>();
+        Map<L, Integer> map = new HashMap<>();
         for (Edge<L> e : edges) {
             if (e.getTarget().equals(target)) {
-                result.put(e.getSource(), e.getWeight());
+                map.put(e.getSource(), e.getWeight());
             }
         }
-        return Collections.unmodifiableMap(result);
+        return map;
     }
 
     @Override
     public Map<L, Integer> targets(L source) {
-        if (source == null) {
-            throw new IllegalArgumentException("source cannot be null");
-        }
-        Map<L, Integer> result = new HashMap<>();
+        Map<L, Integer> map = new HashMap<>();
         for (Edge<L> e : edges) {
             if (e.getSource().equals(source)) {
-                result.put(e.getTarget(), e.getWeight());
+                map.put(e.getTarget(), e.getWeight());
             }
         }
-        return Collections.unmodifiableMap(result);
+        return map;
     }
 
     @Override
     public String toString() {
-        return "Vertices: " + vertices.toString() + " Edges: " + edges.toString();
-    }
-}
-
-/**
- * Edge class used by ConcreteEdgesGraph.
- * Immutable source/target, mutable positive weight.
- */
-class Edge<L> {
-    private final L source;
-    private final L target;
-    private int weight; // strictly positive for existing edges
-
-    public Edge(L source, L target, int weight) {
-        if (source == null || target == null) throw new IllegalArgumentException("null endpoint");
-        if (weight <= 0) throw new IllegalArgumentException("weight must be > 0");
-        this.source = source;
-        this.target = target;
-        this.weight = weight;
-    }
-
-    public L getSource() {
-        return source;
-    }
-
-    public L getTarget() {
-        return target;
-    }
-
-    public int getWeight() {
-        return weight;
-    }
-
-    public void setWeight(int w) {
-        if (w <= 0) throw new IllegalArgumentException("weight must be > 0");
-        this.weight = w;
-    }
-
-    @Override
-    public String toString() {
-        return source + "->" + target + "(" + weight + ")";
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (!(o instanceof Edge)) return false;
-        Edge<?> other = (Edge<?>) o;
-        return Objects.equals(source, other.source)
-            && Objects.equals(target, other.target)
-            && weight == other.weight;
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(source, target, weight);
+        return "Vertices: " + vertices + "\nEdges: " + edges;
     }
 }
